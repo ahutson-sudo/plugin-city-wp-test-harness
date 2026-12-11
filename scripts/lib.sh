@@ -404,6 +404,13 @@ pc_run_plugin_command() {
     -lc "${command}"
 }
 
+# Fails, with the reason on stderr, when the site is not in HPOS_MODE. The
+# label says which phase of the run is being checked.
+pc_verify_hpos_mode() {
+  local label="$1"
+  pc_wp eval-file /opt/pc-harness/tests/helpers/hpos-verify.php "${label}"
+}
+
 pc_wait_for_wp() {
   local attempt
   echo "Waiting for WordPress..."

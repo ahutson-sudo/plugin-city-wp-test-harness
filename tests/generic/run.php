@@ -21,7 +21,10 @@ use function PluginCity\Harness\create_variable_product;
 use function PluginCity\Harness\ensure_basic_shipping;
 use function PluginCity\Harness\error_log_contents;
 use function PluginCity\Harness\finish;
-use function PluginCity\Harness\hpos_is_enabled;
+use function PluginCity\Harness\hpos_mode_problems;
+use function PluginCity\Harness\hpos_mode_summary;
+use function PluginCity\Harness\hpos_order_storage;
+use function PluginCity\Harness\requested_hpos_mode;
 use function PluginCity\Harness\internal_http;
 use function PluginCity\Harness\is_admin_screen;
 use function PluginCity\Harness\logs_contain_fatal;
@@ -36,7 +39,7 @@ if ( ! function_exists( 'is_plugin_active' ) ) {
 
 $slug     = mounted_plugin_slug();
 $basename = plugin_basename_from_slug( $slug );
-$hpos_mode = (string) getenv( 'HPOS_MODE' );
+$hpos_mode = requested_hpos_mode();
 
 suite( 'WordPress boots' );
 assert_true( is_blog_installed(), 'WordPress is installed' );
@@ -63,11 +66,10 @@ if ( '' !== $extra_slug ) {
 }
 
 suite( 'HPOS mode' );
-if ( 'disabled' === $hpos_mode ) {
-	assert_true( ! hpos_is_enabled(), 'HPOS is disabled as requested' );
-} else {
-	assert_true( hpos_is_enabled(), 'HPOS is enabled as requested' );
-}
+$hpos_problems = hpos_mode_problems( $hpos_mode );
+$hpos_label    = 'disabled' === $hpos_mode ? 'HPOS is disabled as requested' : 'HPOS is enabled as requested';
+assert_true( ! $hpos_problems, $hpos_label . ( $hpos_problems ? ' (' . implode( '; ', $hpos_problems ) . ')' : '' ) );
+echo '  INFO  ' . hpos_mode_summary( $hpos_mode ) . PHP_EOL;
 
 suite( 'Admin and storefront HTTP' );
 clear_error_logs();
@@ -146,5 +148,19 @@ assert_true( (float) $order->get_total() > 0, 'Order total is calculated' );
 $reloaded = wc_get_order( $order->get_id() );
 assert_true( $reloaded instanceof WC_Order, 'Order is readable through WooCommerce CRUD' );
 assert_same( $order->get_id(), $reloaded->get_id(), 'Reloaded order matches the created id' );
+
+// The first check ran before anything signed in to an admin screen or created
+// an order, which is where WooCommerce's own first-run work happens. Ask again
+// now, and ask the database where the order actually went.
+suite( 'HPOS mode still holds' );
+$hpos_problems = hpos_mode_problems( $hpos_mode );
+assert_true( ! $hpos_problems, 'HPOS mode is still ' . $hpos_mode . ' after the admin requests and order creation' . ( $hpos_problems ? ' (' . implode( '; ', $hpos_problems ) . ')' : '' ) );
+
+$hpos_storage = hpos_order_storage( $order->get_id() );
+if ( 'disabled' === $hpos_mode ) {
+	assert_same( 'posts', $hpos_storage, 'The order was stored in the posts tables only' );
+} else {
+	assert_true( in_array( $hpos_storage, array( 'hpos', 'both' ), true ), 'The order was stored in the HPOS tables (found: ' . $hpos_storage . ')' );
+}
 
 finish();

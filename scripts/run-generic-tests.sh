@@ -42,4 +42,7 @@ if [[ "${GENERIC_TEST_WC_INACTIVE}" == "1" ]]; then
   fi
 fi
 
+echo
+pc_verify_hpos_mode "after the generic suite's plugin and WooCommerce cycles" || failed=1
+
 exit "${failed}"

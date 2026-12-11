@@ -270,6 +270,35 @@ Individual commands:
 ./scripts/error-log.sh
 ```
 
+## HPOS mode is enforced and verified
+
+`HPOS_MODE` is a promise about which table orders live in, so the harness sets it
+explicitly and then checks it, rather than assuming WooCommerce leaves it alone.
+
+- **Applied explicitly.** `install.sh` first runs WooCommerce's pending
+  "newly installed" work (`WC_Install::newly_installed()`), then writes
+  `woocommerce_custom_orders_table_enabled`, `..._data_sync_enabled` and
+  `woocommerce_feature_custom_order_tables_enabled`, then reads the first of them
+  back from the database. If it did not take, install stops with
+  `HPOS MODE NOT APPLIED`. An `HPOS_MODE` that is neither `enabled` nor
+  `disabled` is an error, not a silent `enabled`.
+- **Verified between phases.** `tests/helpers/hpos-verify.php` prints
+  `HPOS mode holds (<phase>): ...` or fails with `HPOS MODE VIOLATED (<phase>): ...`.
+  It runs after the generic suite and its deactivate / WooCommerce-inactive
+  cycles, before the plugin tests (which are not run at all if it fails), and
+  after every plugin test command, so a job that leaves the requested mode fails
+  at the phase that did it.
+- **Why the order matters.** On a fresh install WooCommerce queues one-off work
+  for the first `admin_init`, and one step of it turns HPOS on for a new shop
+  whose plugins declare compatibility. Whether that ran before or after the
+  harness applied the mode depended on the WP-CLI image behind
+  `wordpress:cli-phpX.Y`: with WP-CLI 2.x it waited for the first signed-in admin
+  request in the generic suite, which is after the mode check, so an HPOS-off job
+  passed while ending on HPOS. Running that work first removes the dependency.
+
+`tests/host/hpos-mode.sh` puts a site in that pending state and proves the mode
+holds and a mismatch is refused; it runs in the harness self-test.
+
 ## Generic tests
 
 Owned by the harness. They do not mention Due Date or any other product:
@@ -281,7 +310,7 @@ Owned by the harness. They do not mention Due Date or any other product:
 - the plugin deactivates and WordPress still boots
 - no PHP fatal on bootstrap / storefront
 - WooCommerce inactive: storefront and wp-admin must not fatal, and the plugin stays active
-- HPOS matches `HPOS_MODE`
+- HPOS matches `HPOS_MODE`, at the start and again after the admin requests and order creation, and the order really is in the table `HPOS_MODE` names (see [HPOS mode is enforced and verified](#hpos-mode-is-enforced-and-verified))
 - `wp-login.php` and `wp-admin` respond
 - real admin screens render for a signed-in administrator, with and without WooCommerce
 - a customer, simple product, variable product, shipping zone, and order can be created
@@ -406,7 +435,9 @@ Each row resets volumes so image and database state do not leak. Edit the TSV to
 | `create_order()` | Order with a line item |
 | `ensure_basic_shipping()` | Zone with flat rate and local pickup |
 | `add_order_shipping()` | Shipping line on an order |
-| `enable_hpos()` / `disable_hpos()` | Toggle HPOS |
+| `enable_hpos()` / `disable_hpos()` | Toggle HPOS (prefer `apply_hpos_mode()`, which also proves it took) |
+| `hpos_mode_problems()` | Why the site is not in `HPOS_MODE`; empty when it is |
+| `hpos_order_storage( $order_id )` | Where an order really is: `posts`, `hpos`, `both` or `none` |
 | `error_log_contents()` / `clear_error_logs()` | Inspect PHP / WP debug logs |
 | `assert_true()` / `assert_same()` | Tiny assertions |
 | `seed_us_shop()` | A US shop in dollars, for screenshots — see below |
@@ -1599,5 +1630,5 @@ plainly rather than implying the pictures were checked.
 - Official `wordpress:VERSION-phpX.Y-apache` tags do not exist for every pair
 - `wordpress:cli-phpX.Y` must exist for the chosen PHP version
 - Generic tests talk to the WordPress container as `http://wordpress` (Compose network name). The host browser uses `http://localhost:8080`
-- HPOS is toggled with WooCommerce options. Very old WooCommerce versions may ignore those options
+- HPOS is toggled with WooCommerce options and then verified. Very old WooCommerce versions may ignore those options, in which case install now fails instead of continuing in the wrong mode
 - Plugin tests that need Composer packages must vendor them in the plugin; the WP-CLI image does not install plugin `vendor/` for you

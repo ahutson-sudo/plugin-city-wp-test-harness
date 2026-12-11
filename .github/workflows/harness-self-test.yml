@@ -52,6 +52,37 @@ jobs:
           wc-version: latest
           hpos-mode: enabled
 
+  fixture-hpos-off:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Run harness against the sample fixture plugin on legacy post storage
+        uses: ./
+        with:
+          plugin-slug: sample-plugin
+          plugin-path: fixtures/sample-plugin
+          php-version: "8.3"
+          wp-version: latest
+          wc-version: latest
+          hpos-mode: disabled
+
+  # The sample plugin declares HPOS compatibility, which is what lets WooCommerce
+  # switch HPOS on by itself for a shop it thinks is new. This puts the site in
+  # the state where it would, applies each mode, and checks it held and that a
+  # site in the wrong mode is refused.
+  hpos-mode:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        mode: [disabled, enabled]
+    steps:
+      - uses: actions/checkout@v4
+      - name: Prove HPOS_MODE=${{ matrix.mode }} holds, and a mismatch is refused
+        env:
+          HPOS_MODE: ${{ matrix.mode }}
+        run: ./tests/host/hpos-mode.sh
+
   extra-plugin:
     runs-on: ubuntu-latest
     steps:
