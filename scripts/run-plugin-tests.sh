@@ -9,6 +9,13 @@ pc_require_docker
 failed=0
 found_any=0
 
+# A plugin suite run on the wrong order storage is a different test with the
+# right name, so it is not run at all.
+if ! pc_verify_hpos_mode "before the plugin tests"; then
+  echo "Plugin tests were not run: the site is not in HPOS_MODE=${HPOS_MODE}." >&2
+  exit 1
+fi
+
 run_discovered_tests() {
   local slug="$1"
   local path="$2"
@@ -40,6 +47,10 @@ run_discovered_tests() {
     set -e
     if [[ $status -ne 0 ]]; then
       echo "Plugin test failed (${slug}): ${command}" >&2
+      failed=1
+    fi
+    if ! pc_verify_hpos_mode "after plugin test '${command}' (${slug})"; then
+      echo "Plugin test left the site outside HPOS_MODE=${HPOS_MODE}: ${command}" >&2
       failed=1
     fi
   done
