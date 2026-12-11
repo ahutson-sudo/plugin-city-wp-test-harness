@@ -73,6 +73,7 @@ services:
       - ${PLUGIN_PATH:?PLUGIN_PATH is required}:/var/www/html/wp-content/plugins/${PLUGIN_SLUG:?PLUGIN_SLUG is required}
       - ./tests:/opt/pc-harness/tests:ro
       - ./scripts:/opt/pc-harness/scripts:ro
+      - ./docker/php-cli.ini:/usr/local/etc/php/conf.d/pc-harness.ini:ro
     depends_on:
       db:
         condition: service_healthy
